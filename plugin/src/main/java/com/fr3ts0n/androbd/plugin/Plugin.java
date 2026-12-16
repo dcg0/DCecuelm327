@@ -191,8 +191,15 @@ public abstract class Plugin
                 if(dataStr != null)
                 {
                     Log.v(toString(), dataStr);
-                    String[] params = dataStr.split("=");
-                    ((DataReceiver)this).onDataUpdate( params[0], params[1] );
+                    int separator = dataStr.indexOf('=');
+                    if(separator > 0)
+                    {
+                        ((DataReceiver)this).onDataUpdate(dataStr.substring(0, separator), dataStr.substring(separator + 1));
+                    }
+                    else
+                    {
+                        Log.w(toString(), "DATA malformed");
+                    }
                 }
                 else
                 {

@@ -3,7 +3,7 @@ node_modules/
 .expo-shared/
 dist/
 web-build/
-android/
+/android/
 ios/
 *.jks
 *.p8
@@ -17,3 +17,10 @@ yarn-debug.*
 yarn-error.*
 .vscode/
 *.log
+
+# Android and Gradle build outputs
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/

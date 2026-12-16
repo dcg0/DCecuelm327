@@ -27,12 +27,15 @@ import android.widget.Toast;
 
 import com.fr3ts0n.ecu.prot.obd.ElmProt;
 import com.fr3ts0n.ecu.prot.obd.ObdProt;
+import com.fr3ts0n.ecu.SafeObdObjectInputStream;
 import com.fr3ts0n.pvs.PvList;
 
 import java.io.File;
+import java.io.FilterInputStream;
+import java.io.IOException;
+import java.io.InvalidObjectException;
 import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.text.SimpleDateFormat;
 import java.util.Objects;
@@ -54,6 +57,7 @@ class FileHelper
 	private static ModernProgressDialog progress;
 	
 	private static final Logger log = Logger.getLogger(FileHelper.class.getName());
+	private static final long MAX_OBD_IMPORT_BYTES = 64L * 1024L * 1024L;
 	
 	/** ExecutorService for background operations */
 	private static final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -192,9 +196,10 @@ class FileHelper
 	                                   final Handler reportTo)
 	{
 		// create progress dialog
+		String uriPath = uri != null && uri.getPath() != null ? uri.getPath() : "";
 		progress = ModernProgressDialog.show(context,
 		                               context.getString(R.string.loading_data),
-		                               uri.getPath(),
+		                               uriPath,
 		                               true);
 
 		executor.execute(new Runnable() {
@@ -224,8 +229,6 @@ class FileHelper
 	private synchronized int loadData(final Uri uri)
 	{
 		int numBytesLoaded = 0;
-		String msg;
-		InputStream inStr;
 
 		try
 		{
@@ -234,30 +237,116 @@ class FileHelper
 			} catch (Exception e) {
 				// ignore
 			}
-			inStr = context.getContentResolver().openInputStream(uri);
-			numBytesLoaded = inStr != null ? inStr.available() : 0;
-			msg = context.getString(R.string.loaded).concat(String.format(" %d Bytes", numBytesLoaded));
-			ObjectInputStream oIn = new ObjectInputStream(inStr);
-			/* ensure that measurement page is activated
-			   to avoid deletion of loaded data afterwards */
-			int currService = oIn.readInt();
-			/* if data was saved in mode 0, keep current mode */
-			if(currService != 0) elm.setService(currService, false);
-			/* read in the data */
-			ObdProt.PidPvs = (PvList) oIn.readObject();
-			ObdProt.VidPvs = (PvList) oIn.readObject();
-			ObdProt.tCodes = (PvList) oIn.readObject();
-			MainActivity.mPluginPvs = (PvList) oIn.readObject();
+			if (uri == null)
+			{
+				throw new IOException("Missing OBD file URI");
+			}
+			InputStream source = context.getContentResolver().openInputStream(uri);
+			if (source == null)
+			{
+				throw new IOException("Unable to open OBD file");
+			}
+			try (InputStream rawInput = source)
+			{
+				SizeLimitedInputStream limitedInput = new SizeLimitedInputStream(rawInput, MAX_OBD_IMPORT_BYTES);
+				try (SafeObdObjectInputStream oIn = new SafeObdObjectInputStream(limitedInput))
+				{
+					/* Read and validate the complete legacy .obd payload before changing live data. */
+					int currService = oIn.readInt();
+					Object pids = oIn.readObject();
+					Object vids = oIn.readObject();
+					Object codes = oIn.readObject();
+					Object pluginPvs = oIn.readObject();
+					if (!(pids instanceof PvList) || !(vids instanceof PvList)
+							|| !(codes instanceof PvList) || !(pluginPvs instanceof PvList))
+					{
+						throw new InvalidObjectException("Unexpected data structure in OBD file");
+					}
+					if (oIn.read() != -1)
+					{
+						throw new InvalidObjectException("Unexpected trailing data in OBD file");
+					}
+					numBytesLoaded = (int) Math.min(limitedInput.getBytesRead(), Integer.MAX_VALUE);
 
-			oIn.close();
+					/* ensure that measurement page is activated before replacing the saved data */
+					if (currService != 0 && elm != null) elm.setService(currService, false);
+					ObdProt.PidPvs = (PvList) pids;
+					ObdProt.VidPvs = (PvList) vids;
+					ObdProt.tCodes = (PvList) codes;
+					MainActivity.mPluginPvs = (PvList) pluginPvs;
+				}
+			}
 
+			String msg = context.getString(R.string.loaded).concat(String.format(" %d Bytes", numBytesLoaded));
 			log.log(Level.INFO, msg);
 			Toast.makeText(context, msg, Toast.LENGTH_SHORT).show();
 		} catch (Exception ex)
 		{
 			Toast.makeText(context, ex.toString(), Toast.LENGTH_SHORT).show();
-			log.log(Level.SEVERE, uri.toString(), ex);
+			log.log(Level.SEVERE, uri != null ? uri.toString() : "Missing OBD file URI", ex);
 		}
 		return numBytesLoaded;
+	}
+
+	/** Input stream that rejects payloads larger than the supported OBD import limit. */
+	private static final class SizeLimitedInputStream extends FilterInputStream
+	{
+		private final long maxBytes;
+		private long bytesRead;
+
+		SizeLimitedInputStream(InputStream input, long maxBytes)
+		{
+			super(input);
+			this.maxBytes = maxBytes;
+		}
+
+		@Override
+		public int read() throws IOException
+		{
+			if (bytesRead >= maxBytes)
+			{
+				if (in.read() == -1) return -1;
+				throw new IOException("OBD file exceeds the 64 MiB import limit");
+			}
+			int value = in.read();
+			if (value != -1) bytesRead++;
+			return value;
+		}
+
+		@Override
+		public int read(byte[] buffer, int offset, int length) throws IOException
+		{
+			if (length == 0) return 0;
+			long remaining = maxBytes - bytesRead;
+			if (remaining <= 0)
+			{
+				if (in.read() == -1) return -1;
+				throw new IOException("OBD file exceeds the 64 MiB import limit");
+			}
+			int allowedLength = (int) Math.min(length, remaining);
+			int count = in.read(buffer, offset, allowedLength);
+			if (count > 0) bytesRead += count;
+			return count;
+		}
+
+		@Override
+		public long skip(long count) throws IOException
+		{
+			if (count <= 0) return 0;
+			byte[] buffer = new byte[(int) Math.min(4096, count)];
+			long skipped = 0;
+			while (skipped < count)
+			{
+				int read = read(buffer, 0, (int) Math.min(buffer.length, count - skipped));
+				if (read == -1) break;
+				skipped += read;
+			}
+			return skipped;
+		}
+
+		long getBytesRead()
+		{
+			return bytesRead;
+		}
 	}
 }

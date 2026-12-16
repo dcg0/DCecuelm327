@@ -2,10 +2,11 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 <title>DC-ELM327 Dashboard</title>
 <style>
   :root {
+    color-scheme: dark;
     --color-primary: #FD8950;
     --color-primary-dark: #B94E23;
     --color-accent: #FDFC71;
@@ -13,11 +14,13 @@
     --card-bg: #131E2B;
     --text-primary: #FFFFFF;
     --text-secondary: #BFECE9;
+    --border: rgba(253, 137, 80, 0.28);
   }
   * { box-sizing: border-box; }
   html, body {
-    margin: 0; padding: 0; height: 100%;
-    background: var(--bg);
+    margin: 0;
+    min-height: 100%;
+    background: radial-gradient(ellipse at 50% -20%, #1C2D3A 0%, var(--bg) 65%);
     color: var(--text-primary);
     font-family: 'Segoe UI', Roboto, Arial, sans-serif;
     overflow-x: hidden;
@@ -27,14 +30,21 @@
     align-items: center;
     gap: 12px;
     padding: 14px 16px;
-    background: linear-gradient(180deg, var(--card-bg) 0%, var(--bg) 100%);
-    border-bottom: 2px solid var(--color-primary);
+    background: linear-gradient(180deg, rgba(19, 30, 43, 0.98) 0%, rgba(10, 17, 24, 0.94) 100%);
+    border-bottom: 1px solid var(--color-primary);
+    box-shadow: 0 5px 20px rgba(0, 0, 0, 0.22);
   }
   header img {
-    width: 44px; height: 44px; border-radius: 50%;
-    box-shadow: 0 0 8px rgba(253,137,80,0.6);
+    flex: 0 0 auto;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    object-fit: cover;
+    background: #202A33;
+    box-shadow: 0 0 12px rgba(253, 137, 80, 0.45);
   }
   header h1 {
+    min-width: 0;
     font-size: 18px;
     margin: 0;
     letter-spacing: 1px;
@@ -45,103 +55,150 @@
   }
   #status {
     margin-left: auto;
+    flex: 0 0 auto;
     font-size: 12px;
     color: var(--text-secondary);
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 7px;
+    white-space: nowrap;
   }
   #status .dot {
-    width: 8px; height: 8px; border-radius: 50%;
-    background: #555;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #74818A;
+    box-shadow: 0 0 0 3px rgba(116, 129, 138, 0.14);
   }
-  #status.connected .dot { background: #4CD964; box-shadow: 0 0 6px #4CD964; }
-
+  #status.connected .dot {
+    background: #4CD964;
+    box-shadow: 0 0 0 3px rgba(76, 217, 100, 0.16), 0 0 9px #4CD964;
+  }
   main {
     padding: 16px;
     display: grid;
+    align-content: start;
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
     gap: 12px;
   }
   .gauge {
-    background: var(--card-bg);
+    min-width: 0;
+    background: linear-gradient(150deg, rgba(24, 38, 52, 0.98), var(--card-bg));
     border-radius: 14px;
-    padding: 14px;
-    border: 1px solid rgba(253,137,80,0.25);
+    padding: 16px 12px;
+    border: 1px solid var(--border);
+    box-shadow: 0 7px 18px rgba(0, 0, 0, 0.18);
     text-align: center;
-    transition: box-shadow 0.2s ease, transform 0.2s ease;
+    transition: box-shadow 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
   }
   .gauge.updated {
-    box-shadow: 0 0 14px rgba(253,137,80,0.55);
-    transform: scale(1.02);
+    border-color: rgba(253, 137, 80, 0.72);
+    box-shadow: 0 0 16px rgba(253, 137, 80, 0.38);
+    transform: translateY(-1px);
   }
   .gauge .value {
-    font-size: 28px;
+    overflow-wrap: anywhere;
+    font-size: clamp(22px, 7vw, 30px);
     font-weight: 700;
+    font-variant-numeric: tabular-nums;
     color: var(--color-accent);
   }
   .gauge .label {
-    margin-top: 6px;
-    font-size: 12px;
+    margin-top: 7px;
+    font-size: 11px;
+    line-height: 1.35;
     color: var(--text-secondary);
-    letter-spacing: 0.5px;
+    letter-spacing: 0.45px;
     text-transform: uppercase;
+    overflow-wrap: anywhere;
   }
   #empty-hint {
     grid-column: 1 / -1;
     text-align: center;
     color: var(--text-secondary);
-    padding: 40px 10px;
+    padding: 42px 14px;
     font-size: 13px;
+    line-height: 1.65;
+  }
+  @media (max-width: 360px) {
+    header { gap: 9px; padding: 12px; }
+    header img { width: 38px; height: 38px; }
+    header h1 { font-size: 16px; letter-spacing: 0.6px; }
+    #status { gap: 5px; font-size: 11px; }
+    main { padding: 12px; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+    .gauge.updated { transform: none; }
   }
 </style>
 </head>
 <body>
   <header>
-    <img src="logo.png" alt="DC-ELM327">
+    <img src="logo.png" alt="Logo DC-ELM327">
     <h1>DC-ELM327</h1>
-    <div id="status"><span class="dot"></span><span id="status-text">Sin datos</span></div>
+    <div id="status" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><span id="status-text">Sin datos</span></div>
   </header>
-
-  <main id="gauges">
-    <div id="empty-hint">Esperando datos del ELM327&hellip;<br>Conecta el adaptador desde el menú principal.</div>
+  <main id="gauges" aria-label="Lecturas del vehículo">
+    <div id="empty-hint">Esperando datos del ELM327…<br>Conecta el adaptador desde el menú principal.</div>
   </main>
-
 <script>
-  // Mapa pid -> elemento DOM, para no recrear tarjetas en cada actualización
-  const gaugeEls = {};
+  // Mapa pid -> elemento DOM, para no recrear tarjetas en cada actualización.
+  const gaugeEls = Object.create(null);
   const statusEl = document.getElementById('status');
   const statusText = document.getElementById('status-text');
   const gaugesContainer = document.getElementById('gauges');
   const emptyHint = document.getElementById('empty-hint');
 
-  function ensureGauge(pid) {
-    if (gaugeEls[pid]) return gaugeEls[pid];
-    if (emptyHint) emptyHint.remove();
+  function ensureGauge(pid, labelText) {
+    if (Object.prototype.hasOwnProperty.call(gaugeEls, pid)) {
+      const existingLabel = gaugeEls[pid].querySelector('.label');
+      if (existingLabel) existingLabel.textContent = labelText || pid;
+      return gaugeEls[pid];
+    }
+    if (emptyHint && emptyHint.parentNode) emptyHint.remove();
 
     const card = document.createElement('div');
     card.className = 'gauge';
-    card.innerHTML = `
-      <div class="value" id="val-${pid}">--</div>
-      <div class="label">${pid}</div>
-    `;
+    const value = document.createElement('div');
+    value.className = 'value';
+    value.textContent = '--';
+    const label = document.createElement('div');
+    label.className = 'label';
+    label.textContent = labelText || pid;
+    card.appendChild(value);
+    card.appendChild(label);
     gaugesContainer.appendChild(card);
     gaugeEls[pid] = card;
     return card;
   }
 
-  // Llamada por DashboardActivity.java vía evaluateJavascript cada vez que llega un dato OBD
-  window.updateOBDData = function(pid, value) {
-    const card = ensureGauge(pid);
+  // DashboardActivity.java envía argumentos codificados como cadenas JSON.
+  window.updateOBDData = function(pid, value, label) {
+    const safePid = String(pid);
+    const displayLabel = label == null ? safePid : String(label);
+    const card = ensureGauge(safePid, displayLabel);
     const valueEl = card.querySelector('.value');
-    valueEl.textContent = value;
-
+    valueEl.textContent = value == null ? '--' : String(value);
+    card.setAttribute('aria-label', displayLabel + ': ' + valueEl.textContent);
     card.classList.add('updated');
     clearTimeout(card._timeout);
     card._timeout = setTimeout(() => card.classList.remove('updated'), 400);
-
     statusEl.classList.add('connected');
     statusText.textContent = 'Conectado';
+  };
+
+  window.clearOBDData = function() {
+    Object.keys(gaugeEls).forEach(pid => delete gaugeEls[pid]);
+    while (gaugesContainer.firstChild) gaugesContainer.removeChild(gaugesContainer.firstChild);
+    const hint = document.createElement('div');
+    hint.id = 'empty-hint';
+    hint.appendChild(document.createTextNode('Esperando datos del ELM327…'));
+    hint.appendChild(document.createElement('br'));
+    hint.appendChild(document.createTextNode('Conecta el adaptador desde el menú principal.'));
+    gaugesContainer.appendChild(hint);
+    statusEl.classList.remove('connected');
+    statusText.textContent = 'Sin datos';
   };
 </script>
 </body>
