@@ -48,7 +48,11 @@ android {
     }
     buildTypes {
         release {
-            signingConfig signingConfigs.release
+            // Solo firma si las cuatro variables de entorno están presentes;
+            // si no, el APK release se genera sin firmar como antes.
+            if (releaseKeystoreFile && releaseKeystorePassword && releaseKeyAlias && releaseKeyPassword) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
         }
     }
