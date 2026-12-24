@@ -3,6 +3,8 @@ name: Build DC-ELM327 APK
 on:
   push:
     branches: [ main, master ]
+permissions:
+  contents: write
 
 jobs:
   build:
