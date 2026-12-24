@@ -1,26 +1,4 @@
-node_modules/
-.expo/
-.expo-shared/
-dist/
-web-build/
-/android/
-ios/
-*.jks
-*.p8
-*.p12
-*.key
-*.mobileprovision
-*.orig.*
-.DS_Store
-npm-debug.*
-yarn-debug.*
-yarn-error.*
-.vscode/
-*.log
-
-# Android and Gradle build outputs
-.gradle/
-**/build/
+# local build artifacts / signing
 local.properties
-*.iml
-.idea/
+*.jks
+*.keystore
